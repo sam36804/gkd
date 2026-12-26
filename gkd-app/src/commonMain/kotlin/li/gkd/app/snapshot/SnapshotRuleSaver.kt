@@ -5,6 +5,7 @@ import li.gkd.app.subscription.RawSubscription
 import li.gkd.app.subscription.SubscriptionEditResult
 import li.gkd.app.subscription.SubscriptionRepository
 import li.gkd.db.SubscriptionIds
+import kotlin.random.Random
 
 sealed interface SnapshotRuleSaveResult {
     data object Saved : SnapshotRuleSaveResult
@@ -12,13 +13,16 @@ sealed interface SnapshotRuleSaveResult {
     data class Failed(val message: String) : SnapshotRuleSaveResult
 }
 
+fun randomSnapshotRuleId(): Int = Random.nextInt(100000, 1000000)
+
 private fun nullsRule(
+    key: Int,
     name: String,
     action: String?,
     selector: String,
     activityId: String?,
 ) = RawSubscription.RawAppRule(
-    key = null,
+    key = key,
     name = name,
     preKeys = null,
     action = action,
@@ -56,6 +60,7 @@ suspend fun saveSnapshotRule(
     node: NodeInfo,
     generated: GeneratedSelector,
     action: String?,
+    preferredRuleId: Int = randomSnapshotRuleId(),
 ): SnapshotRuleSaveResult {
     val snapshot = tree.snapshot
     val label =
@@ -81,9 +86,16 @@ suspend fun saveSnapshotRule(
                     alreadyExists = true
                     SubscriptionEditResult.Success(subscription)
                 } else {
+                    // 规则 ID 随机 6 位，查重冲突重随，避免每次都是 1 只能存一个
+                    val usedIds =
+                        subscription.getAppGroups(snapshot.appId).flatMap { group ->
+                            listOf(group.key) + group.rules.mapNotNull { it.key }
+                        }.toSet()
+                    var ruleId = preferredRuleId
+                    while (ruleId in usedIds) ruleId = randomSnapshotRuleId()
                     val group =
                         RawSubscription.RawAppGroup(
-                            key = 0,
+                            key = ruleId,
                             name = groupName,
                             desc = "由快照节点生成（${generated.note}）",
                             enable = true,
@@ -112,6 +124,7 @@ suspend fun saveSnapshotRule(
                             rules =
                                 listOf(
                                     nullsRule(
+                                        key = ruleId,
                                         name = label,
                                         action = action,
                                         selector = generated.selector,

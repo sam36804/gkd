@@ -66,6 +66,7 @@ import li.gkd.app.resources.*
 import li.gkd.app.snapshot.SnapshotNodeRow
 import li.gkd.app.snapshot.SnapshotNodeTree
 import li.gkd.app.snapshot.SnapshotRuleGenerator
+import li.gkd.app.snapshot.randomSnapshotRuleId
 import li.gkd.app.snapshot.SnapshotRuleSaveResult
 import li.gkd.app.snapshot.saveSnapshotRule
 import li.gkd.app.util.ToastUtils
@@ -959,6 +960,7 @@ private fun GkSnapshotGenerateRuleContent(
     onDismiss: () -> Unit,
 ) {
     val generated = remember(tree, node) { SnapshotRuleGenerator.generate(tree, node) }
+    val ruleId = remember(tree, node) { randomSnapshotRuleId() }
     var longClick by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -972,6 +974,7 @@ private fun GkSnapshotGenerateRuleContent(
                 tree.snapshot.activityId?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
+                Text("规则 ID：$ruleId", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 if (generated == null) {
                     Text(stringResource(Res.string.snapshot_generate_rule_no_selector))
@@ -1044,6 +1047,7 @@ private fun GkSnapshotGenerateRuleContent(
                                         node = node,
                                         generated = generated,
                                         action = if (longClick) "longClick" else null,
+                                        preferredRuleId = ruleId,
                                     )
                                     saving = false
                                     when (result) {
