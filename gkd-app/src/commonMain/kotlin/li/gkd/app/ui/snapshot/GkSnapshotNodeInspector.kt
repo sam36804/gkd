@@ -58,12 +58,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import li.gkd.app.model.NodeInfo
 import li.gkd.app.resources.*
 import li.gkd.app.snapshot.SnapshotNodeRow
 import li.gkd.app.snapshot.SnapshotNodeTree
+import li.gkd.app.snapshot.SnapshotRuleGenerator
+import li.gkd.app.snapshot.SnapshotRuleSaveResult
+import li.gkd.app.snapshot.saveSnapshotRule
+import li.gkd.app.util.ToastUtils
 import li.gkd.app.state.Loadable
 import li.gkd.app.ui.component.GkDialog
 import li.gkd.app.ui.component.GkIcon
@@ -796,6 +801,20 @@ fun GkSnapshotNodePropertiesDialog(
                     }
                 }
                 HorizontalDivider()
+                var generateVisible by remember(node) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { generateVisible = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(Res.string.snapshot_generate_rule))
+                }
+                if (generateVisible) {
+                    GkSnapshotGenerateRuleDialog(
+                        tree = tree,
+                        node = node,
+                        onDismiss = { generateVisible = false },
+                    )
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -924,5 +943,130 @@ private fun SnapshotNodePropertyRow(
                     else -> MaterialTheme.colorScheme.onSurface
                 },
         )
+    }
+}
+
+
+@Composable
+private fun GkSnapshotGenerateRuleDialog(
+    tree: SnapshotNodeTree,
+    node: NodeInfo,
+    onDismiss: () -> Unit,
+) {
+    val generated = remember(tree, node) { SnapshotRuleGenerator.generate(tree, node) }
+    var longClick by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    GkDialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    stringResource(Res.string.snapshot_generate_rule_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(tree.snapshot.appId, style = MaterialTheme.typography.bodySmall)
+                tree.snapshot.activityId?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(8.dp))
+                if (generated == null) {
+                    Text(stringResource(Res.string.snapshot_generate_rule_no_selector))
+                } else {
+                    SelectionContainer {
+                        Text(
+                            generated.selector,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                            ),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (generated.unique) {
+                            stringResource(Res.string.snapshot_generate_rule_unique)
+                        } else {
+                            stringResource(
+                                Res.string.snapshot_generate_rule_not_unique,
+                                generated.matchCount.toString(),
+                            )
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (generated.unique) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !longClick,
+                            onClick = { longClick = false },
+                            label = {
+                                Text(stringResource(Res.string.snapshot_generate_rule_action_click))
+                            },
+                        )
+                        FilterChip(
+                            selected = longClick,
+                            onClick = { longClick = true },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_action_long_click
+                                    )
+                                )
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss, enabled = !saving) {
+                        Text(stringResource(Res.string.snapshot_generate_rule_cancel))
+                    }
+                    if (generated != null) {
+                        val savedText = stringResource(Res.string.snapshot_generate_rule_saved)
+                        val existsText = stringResource(Res.string.snapshot_generate_rule_exists)
+                        TextButton(
+                            enabled = !saving,
+                            onClick = {
+                                saving = true
+                                scope.launch {
+                                    val result = saveSnapshotRule(
+                                        tree = tree,
+                                        node = node,
+                                        generated = generated,
+                                        action = if (longClick) "longClick" else null,
+                                    )
+                                    saving = false
+                                    when (result) {
+                                        SnapshotRuleSaveResult.Saved -> {
+                                            ToastUtils.show(savedText)
+                                            onDismiss()
+                                        }
+                                        SnapshotRuleSaveResult.AlreadyExists -> {
+                                            ToastUtils.show(existsText)
+                                            onDismiss()
+                                        }
+                                        is SnapshotRuleSaveResult.Failed -> {
+                                            ToastUtils.show(result.message)
+                                        }
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(stringResource(Res.string.snapshot_generate_rule_confirm))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
