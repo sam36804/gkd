@@ -1234,7 +1234,11 @@
     <string name="snapshot_generate_rule_not_unique">Selector matches %1$s nodes in this snapshot and may misclick</string>
     <string name="snapshot_generate_rule_no_selector">This node has no usable id/text/desc to generate a rule</string>
     <string name="snapshot_generate_rule_exists">An identical selector already exists in the local subscription</string>
+    <string name="snapshot_generate_rule_cooldown">Cooldown (trigger once within)</string>
+    <string name="snapshot_generate_rule_cooldown_default">Default</string>
+    <string name="snapshot_generate_rule_cooldown_minutes">%1$s min</string>
     <string name="snapshot_generate_rule_saved">Rule saved to local subscription and enabled</string>
+    <string name="snapshot_generate_rule_updated">Cooldown of the existing rule updated</string>
     <string name="snapshot_generate_rule_failed">Failed to save rule: %1$s</string>
     <string name="snapshot_node_show_full_value">Show full value</string>
     <string name="snapshot_node_properties">View node properties</string>

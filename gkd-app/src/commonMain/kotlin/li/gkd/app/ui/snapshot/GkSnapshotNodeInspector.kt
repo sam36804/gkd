@@ -962,6 +962,7 @@ private fun GkSnapshotGenerateRuleContent(
     val generated = remember(tree, node) { SnapshotRuleGenerator.generate(tree, node) }
     val ruleId = remember(tree, node) { randomSnapshotRuleId() }
     var longClick by remember { mutableStateOf(false) }
+    var cooldownMinutes by remember { mutableStateOf<Int?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.padding(16.dp)) {
@@ -1025,6 +1026,39 @@ private fun GkSnapshotGenerateRuleContent(
                             },
                         )
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(Res.string.snapshot_generate_rule_cooldown),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = cooldownMinutes == null,
+                            onClick = { cooldownMinutes = null },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_cooldown_default
+                                    )
+                                )
+                            },
+                        )
+                        listOf(1, 10, 60).forEach { minutes ->
+                            FilterChip(
+                                selected = cooldownMinutes == minutes,
+                                onClick = { cooldownMinutes = minutes },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            Res.string.snapshot_generate_rule_cooldown_minutes,
+                                            minutes.toString(),
+                                        )
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(
@@ -1037,6 +1071,8 @@ private fun GkSnapshotGenerateRuleContent(
                     if (generated != null) {
                         val savedText = stringResource(Res.string.snapshot_generate_rule_saved)
                         val existsText = stringResource(Res.string.snapshot_generate_rule_exists)
+                        val updatedText =
+                            stringResource(Res.string.snapshot_generate_rule_updated)
                         TextButton(
                             enabled = !saving,
                             onClick = {
@@ -1048,6 +1084,7 @@ private fun GkSnapshotGenerateRuleContent(
                                         generated = generated,
                                         action = if (longClick) "longClick" else null,
                                         preferredRuleId = ruleId,
+                                        cooldownMs = cooldownMinutes?.times(60_000L),
                                     )
                                     saving = false
                                     when (result) {
@@ -1057,6 +1094,10 @@ private fun GkSnapshotGenerateRuleContent(
                                         }
                                         SnapshotRuleSaveResult.AlreadyExists -> {
                                             ToastUtils.show(existsText)
+                                            onDismiss()
+                                        }
+                                        SnapshotRuleSaveResult.Updated -> {
+                                            ToastUtils.show(updatedText)
                                             onDismiss()
                                         }
                                         is SnapshotRuleSaveResult.Failed -> {

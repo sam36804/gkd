@@ -1227,7 +1227,11 @@
     <string name="snapshot_generate_rule_not_unique">选择器在当前快照中匹配 %1$s 个节点，可能误点</string>
     <string name="snapshot_generate_rule_no_selector">此节点没有可用的 id/text/desc，无法生成规则</string>
     <string name="snapshot_generate_rule_exists">本地订阅中已有相同选择器，未重复添加</string>
+    <string name="snapshot_generate_rule_cooldown">冷却（时间内只触发一次）</string>
+    <string name="snapshot_generate_rule_cooldown_default">默认</string>
+    <string name="snapshot_generate_rule_cooldown_minutes">%1$s分钟</string>
     <string name="snapshot_generate_rule_saved">规则已保存到本地订阅并启用</string>
+    <string name="snapshot_generate_rule_updated">已有规则的冷却时间已更新</string>
     <string name="snapshot_generate_rule_failed">规则保存失败：%1$s</string>
     <string name="snapshot_node_show_full_value">查看完整值</string>
     <string name="snapshot_node_properties">查看节点属性</string>

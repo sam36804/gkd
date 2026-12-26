@@ -10,6 +10,7 @@ import kotlin.random.Random
 sealed interface SnapshotRuleSaveResult {
     data object Saved : SnapshotRuleSaveResult
     data object AlreadyExists : SnapshotRuleSaveResult
+    data object Updated : SnapshotRuleSaveResult
     data class Failed(val message: String) : SnapshotRuleSaveResult
 }
 
@@ -21,6 +22,7 @@ private fun nullsRule(
     action: String?,
     selector: String,
     activityId: String?,
+    cooldownMs: Long?,
 ) = RawSubscription.RawAppRule(
     key = key,
     name = name,
@@ -34,7 +36,8 @@ private fun nullsRule(
     anyMatches = null,
     actionCdKey = null,
     actionMaximumKey = null,
-    actionCd = null,
+    // 冷却：时间内只触发一次；resetMatch=app 避免应用内切页重置冷却
+    actionCd = cooldownMs,
     actionDelay = null,
     fastQuery = null,
     matchRoot = null,
@@ -45,7 +48,7 @@ private fun nullsRule(
     forcedTime = null,
     matchDelay = null,
     matchTime = null,
-    resetMatch = null,
+    resetMatch = if (cooldownMs == null) null else "app",
     snapshotUrls = null,
     excludeSnapshotUrls = null,
     exampleUrls = null,
@@ -61,6 +64,7 @@ suspend fun saveSnapshotRule(
     generated: GeneratedSelector,
     action: String?,
     preferredRuleId: Int = randomSnapshotRuleId(),
+    cooldownMs: Long? = null,
 ): SnapshotRuleSaveResult {
     val snapshot = tree.snapshot
     val label =
@@ -72,19 +76,65 @@ suspend fun saveSnapshotRule(
     val groupName =
         "快照生成-$label-${(generated.selector.hashCode() and 0xffff).toString(16)}".take(48)
     var alreadyExists = false
+    var updated = false
+    val desiredResetMatch = if (cooldownMs == null) null else "app"
     val result =
         try {
             SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { subscription ->
-                val existing =
-                    subscription.getAppGroups(snapshot.appId).any { group ->
-                        group.rules.any { rule ->
+                val matchingRules =
+                    subscription.getAppGroups(snapshot.appId).flatMap { group ->
+                        group.rules.filter { rule ->
                             rule.matches?.contains(generated.selector) == true &&
                                 rule.action == action
                         }
                     }
-                if (existing) {
-                    alreadyExists = true
-                    SubscriptionEditResult.Success(subscription)
+                if (matchingRules.isNotEmpty()) {
+                    if (
+                        matchingRules.all {
+                            it.actionCd == cooldownMs && it.resetMatch == desiredResetMatch
+                        }
+                    ) {
+                        alreadyExists = true
+                        SubscriptionEditResult.Success(subscription)
+                    } else {
+                        // 已有相同规则时只更新冷却，不重复添加一条
+                        updated = true
+                        SubscriptionEditResult.Success(
+                            subscription.copy(
+                                apps =
+                                    subscription.apps.map { app ->
+                                        if (app.id != snapshot.appId) {
+                                            app
+                                        } else {
+                                            app.copy(
+                                                groups =
+                                                    app.groups.map { group ->
+                                                        group.copy(
+                                                            rules =
+                                                                group.rules.map { rule ->
+                                                                    if (
+                                                                        rule.matches?.contains(
+                                                                            generated.selector
+                                                                        ) == true &&
+                                                                            rule.action == action
+                                                                    ) {
+                                                                        rule.copy(
+                                                                            actionCd = cooldownMs,
+                                                                            resetMatch =
+                                                                                desiredResetMatch,
+                                                                        )
+                                                                    } else {
+                                                                        rule
+                                                                    }
+                                                                }
+                                                        )
+                                                    }
+                                            )
+                                        }
+                                    }
+                            )
+                        )
+                    }
                 } else {
                     // 规则 ID 随机 6 位，查重冲突重随，避免每次都是 1 只能存一个
                     val usedIds =
@@ -129,6 +179,7 @@ suspend fun saveSnapshotRule(
                                         action = action,
                                         selector = generated.selector,
                                         activityId = snapshot.activityId,
+                                        cooldownMs = cooldownMs,
                                     ),
                                 ),
                             versionCode = null,
@@ -150,7 +201,10 @@ suspend fun saveSnapshotRule(
         is SubscriptionEditResult.Rejected ->
             SnapshotRuleSaveResult.Failed(result.errorMessage.toString())
         is SubscriptionEditResult.Success ->
-            if (alreadyExists) SnapshotRuleSaveResult.AlreadyExists
-            else SnapshotRuleSaveResult.Saved
+            when {
+                alreadyExists -> SnapshotRuleSaveResult.AlreadyExists
+                updated -> SnapshotRuleSaveResult.Updated
+                else -> SnapshotRuleSaveResult.Saved
+            }
     }
 }
