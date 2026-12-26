@@ -1238,7 +1238,12 @@
     <string name="snapshot_generate_rule_cooldown_default">Default</string>
     <string name="snapshot_generate_rule_cooldown_minutes">%1$s min</string>
     <string name="snapshot_generate_rule_saved">Rule saved to local subscription and enabled</string>
-    <string name="snapshot_generate_rule_updated">Cooldown of the existing rule updated</string>
+    <string name="snapshot_generate_rule_updated">Existing rule settings updated</string>
+    <string name="snapshot_generate_rule_trigger_immediate">Trigger now</string>
+    <string name="snapshot_generate_rule_trigger_delay">Delayed trigger</string>
+    <string name="snapshot_generate_rule_delay_seconds">Delay (seconds)</string>
+    <string name="snapshot_generate_rule_delay_hint">Wait this many seconds after the node appears</string>
+    <string name="snapshot_generate_rule_delay_invalid">Enter a whole number of seconds from 1 to 3600</string>
     <string name="snapshot_generate_rule_failed">Failed to save rule: %1$s</string>
     <string name="snapshot_node_show_full_value">Show full value</string>
     <string name="snapshot_node_properties">View node properties</string>

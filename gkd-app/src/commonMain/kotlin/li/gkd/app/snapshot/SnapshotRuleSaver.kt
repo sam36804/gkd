@@ -23,6 +23,7 @@ private fun nullsRule(
     selector: String,
     activityId: String?,
     cooldownMs: Long?,
+    delayMs: Long?,
 ) = RawSubscription.RawAppRule(
     key = key,
     name = name,
@@ -38,7 +39,8 @@ private fun nullsRule(
     actionMaximumKey = null,
     // 冷却：时间内只触发一次；resetMatch=app 避免应用内切页重置冷却
     actionCd = cooldownMs,
-    actionDelay = null,
+    // 延时：节点出现后等待该时长再触发，null 为立即触发
+    actionDelay = delayMs,
     fastQuery = null,
     matchRoot = null,
     actionMaximum = null,
@@ -65,6 +67,7 @@ suspend fun saveSnapshotRule(
     action: String?,
     preferredRuleId: Int = randomSnapshotRuleId(),
     cooldownMs: Long? = null,
+    delayMs: Long? = null,
 ): SnapshotRuleSaveResult {
     val snapshot = tree.snapshot
     val label =
@@ -91,13 +94,15 @@ suspend fun saveSnapshotRule(
                 if (matchingRules.isNotEmpty()) {
                     if (
                         matchingRules.all {
-                            it.actionCd == cooldownMs && it.resetMatch == desiredResetMatch
+                            it.actionCd == cooldownMs &&
+                                it.resetMatch == desiredResetMatch &&
+                                it.actionDelay == delayMs
                         }
                     ) {
                         alreadyExists = true
                         SubscriptionEditResult.Success(subscription)
                     } else {
-                        // 已有相同规则时只更新冷却，不重复添加一条
+                        // 已有相同规则时只更新冷却/延时，不重复添加一条
                         updated = true
                         SubscriptionEditResult.Success(
                             subscription.copy(
@@ -120,6 +125,7 @@ suspend fun saveSnapshotRule(
                                                                     ) {
                                                                         rule.copy(
                                                                             actionCd = cooldownMs,
+                                                                            actionDelay = delayMs,
                                                                             resetMatch =
                                                                                 desiredResetMatch,
                                                                         )
@@ -180,6 +186,7 @@ suspend fun saveSnapshotRule(
                                         selector = generated.selector,
                                         activityId = snapshot.activityId,
                                         cooldownMs = cooldownMs,
+                                        delayMs = delayMs,
                                     ),
                                 ),
                             versionCode = null,

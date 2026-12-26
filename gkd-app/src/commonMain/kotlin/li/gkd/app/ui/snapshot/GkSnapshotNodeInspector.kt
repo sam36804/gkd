@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
@@ -963,6 +965,10 @@ private fun GkSnapshotGenerateRuleContent(
     val ruleId = remember(tree, node) { randomSnapshotRuleId() }
     var longClick by remember { mutableStateOf(false) }
     var cooldownMinutes by remember { mutableStateOf<Int?>(null) }
+    var delayedTrigger by remember { mutableStateOf(false) }
+    var delaySecondsText by remember { mutableStateOf("3") }
+    val delaySeconds = delaySecondsText.toIntOrNull()
+    val delayValid = !delayedTrigger || (delaySeconds != null && delaySeconds in 1..3600)
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.padding(16.dp)) {
@@ -1059,6 +1065,62 @@ private fun GkSnapshotGenerateRuleContent(
                             )
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !delayedTrigger,
+                            onClick = { delayedTrigger = false },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_trigger_immediate
+                                    )
+                                )
+                            },
+                        )
+                        FilterChip(
+                            selected = delayedTrigger,
+                            onClick = { delayedTrigger = true },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_trigger_delay
+                                    )
+                                )
+                            },
+                        )
+                    }
+                    if (delayedTrigger) {
+                        Spacer(Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = delaySecondsText,
+                            onValueChange = { input ->
+                                delaySecondsText = input.filter { it.isDigit() }.take(4)
+                            },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_delay_seconds
+                                    )
+                                )
+                            },
+                            supportingText = {
+                                Text(
+                                    stringResource(
+                                        if (delayValid) {
+                                            Res.string.snapshot_generate_rule_delay_hint
+                                        } else {
+                                            Res.string.snapshot_generate_rule_delay_invalid
+                                        }
+                                    )
+                                )
+                            },
+                            isError = !delayValid,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(
@@ -1074,7 +1136,7 @@ private fun GkSnapshotGenerateRuleContent(
                         val updatedText =
                             stringResource(Res.string.snapshot_generate_rule_updated)
                         TextButton(
-                            enabled = !saving,
+                            enabled = !saving && delayValid,
                             onClick = {
                                 saving = true
                                 scope.launch {
@@ -1085,6 +1147,12 @@ private fun GkSnapshotGenerateRuleContent(
                                         action = if (longClick) "longClick" else null,
                                         preferredRuleId = ruleId,
                                         cooldownMs = cooldownMinutes?.times(60_000L),
+                                        delayMs =
+                                            if (delayedTrigger) {
+                                                delaySeconds?.times(1_000L)
+                                            } else {
+                                                null
+                                            },
                                     )
                                     saving = false
                                     when (result) {

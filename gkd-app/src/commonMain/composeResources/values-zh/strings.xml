@@ -1231,7 +1231,12 @@
     <string name="snapshot_generate_rule_cooldown_default">默认</string>
     <string name="snapshot_generate_rule_cooldown_minutes">%1$s分钟</string>
     <string name="snapshot_generate_rule_saved">规则已保存到本地订阅并启用</string>
-    <string name="snapshot_generate_rule_updated">已有规则的冷却时间已更新</string>
+    <string name="snapshot_generate_rule_updated">已有规则的设置已更新</string>
+    <string name="snapshot_generate_rule_trigger_immediate">立即触发</string>
+    <string name="snapshot_generate_rule_trigger_delay">延时触发</string>
+    <string name="snapshot_generate_rule_delay_seconds">延时秒数</string>
+    <string name="snapshot_generate_rule_delay_hint">节点出现后等待该秒数再触发</string>
+    <string name="snapshot_generate_rule_delay_invalid">请输入1到3600之间的整数秒</string>
     <string name="snapshot_generate_rule_failed">规则保存失败：%1$s</string>
     <string name="snapshot_node_show_full_value">查看完整值</string>
     <string name="snapshot_node_properties">查看节点属性</string>
