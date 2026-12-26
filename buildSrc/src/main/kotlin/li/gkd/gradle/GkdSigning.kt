@@ -39,8 +39,11 @@ internal inline fun Project.resolveSigningConfig(
         return it
     }
     val path = buildProperty("${prefix}_STORE_FILE").orNull ?: return fallback
+    val resolvedStoreFile = baseDir.resolve(path)
+    // Fork CI without signing secrets writes an empty keystore file; fall back to debug signing.
+    if (!resolvedStoreFile.isFile || resolvedStoreFile.length() == 0L) return fallback
     return configs.create(name).apply {
-        storeFile = baseDir.resolve(path)
+        storeFile = resolvedStoreFile
         storePassword = buildProperty("${prefix}_STORE_PASSWORD").orNull
         keyAlias = buildProperty("${prefix}_KEY_ALIAS").orNull
         keyPassword = buildProperty("${prefix}_KEY_PASSWORD").orNull
