@@ -27,7 +27,11 @@ jobs:
           cache-encryption-key: ${{ secrets.GRADLE_CACHE_ENCRYPTION_KEY }}
 
       - name: write gkd keystore
-        run: echo ${{ secrets.GKD_STORE_FILE_BASE64 }} | base64 --decode > ${{ github.workspace }}/gkd.jks
+        env:
+          GKD_STORE_FILE_BASE64: ${{ secrets.GKD_STORE_FILE_BASE64 }}
+        run: |
+          printf '%s' "$GKD_STORE_FILE_BASE64" | tr -d '[:space:]' | base64 --decode > "${{ github.workspace }}/gkd.jks"
+          test -s "${{ github.workspace }}/gkd.jks"
 
       - run: ./gradlew :gkd-android:assembleGkdRelease
         env:
