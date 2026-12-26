@@ -771,11 +771,22 @@ fun GkSnapshotNodePropertiesDialog(
                 ),
             )
         }
+    var generateVisible by remember(node) { mutableStateOf(false) }
     GkDialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
         ) {
+          if (generateVisible) {
+            // GkDialog 只渲染最顶层一个，嵌套 Dialog 会互相顶掉不显示，
+            // 故生成规则与属性共用同一弹窗切换内容。
+            GkSnapshotGenerateRuleContent(
+                tree = tree,
+                node = node,
+                onBack = { generateVisible = false },
+                onDismiss = onDismiss,
+            )
+          } else {
             Column(Modifier.heightIn(max = 560.dp).padding(bottom = 8.dp)) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp),
@@ -801,19 +812,11 @@ fun GkSnapshotNodePropertiesDialog(
                     }
                 }
                 HorizontalDivider()
-                var generateVisible by remember(node) { mutableStateOf(false) }
                 TextButton(
                     onClick = { generateVisible = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(Res.string.snapshot_generate_rule))
-                }
-                if (generateVisible) {
-                    GkSnapshotGenerateRuleDialog(
-                        tree = tree,
-                        node = node,
-                        onDismiss = { generateVisible = false },
-                    )
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -871,6 +874,7 @@ fun GkSnapshotNodePropertiesDialog(
                     )
                 }
             }
+          }
         }
     }
 }
@@ -948,21 +952,17 @@ private fun SnapshotNodePropertyRow(
 
 
 @Composable
-private fun GkSnapshotGenerateRuleDialog(
+private fun GkSnapshotGenerateRuleContent(
     tree: SnapshotNodeTree,
     node: NodeInfo,
+    onBack: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val generated = remember(tree, node) { SnapshotRuleGenerator.generate(tree, node) }
     var longClick by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    GkDialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(Modifier.padding(16.dp)) {
+    Column(Modifier.padding(16.dp)) {
                 Text(
                     stringResource(Res.string.snapshot_generate_rule_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -1028,7 +1028,7 @@ private fun GkSnapshotGenerateRuleDialog(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = onDismiss, enabled = !saving) {
+                    TextButton(onClick = onBack, enabled = !saving) {
                         Text(stringResource(Res.string.snapshot_generate_rule_cancel))
                     }
                     if (generated != null) {
@@ -1066,7 +1066,5 @@ private fun GkSnapshotGenerateRuleDialog(
                         }
                     }
                 }
-            }
-        }
     }
 }
