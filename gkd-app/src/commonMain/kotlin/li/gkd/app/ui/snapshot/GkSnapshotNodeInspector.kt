@@ -981,7 +981,6 @@ private fun GkSnapshotGenerateRuleContent(
                 tree.snapshot.activityId?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
-                Text("规则 ID：$ruleId", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 if (generated == null) {
                     Text(stringResource(Res.string.snapshot_generate_rule_no_selector))
@@ -1146,6 +1145,8 @@ private fun GkSnapshotGenerateRuleContent(
                         val existsText = stringResource(Res.string.snapshot_generate_rule_exists)
                         val updatedText =
                             stringResource(Res.string.snapshot_generate_rule_updated)
+                        val notEnabledText =
+                            stringResource(Res.string.snapshot_generate_rule_not_enabled)
                         TextButton(
                             enabled = !saving && delayValid,
                             onClick = {
@@ -1177,6 +1178,12 @@ private fun GkSnapshotGenerateRuleContent(
                                         }
                                         SnapshotRuleSaveResult.Updated -> {
                                             ToastUtils.show(updatedText)
+                                            onDismiss()
+                                        }
+                                        SnapshotRuleSaveResult.SavedButNotEnabled,
+                                        SnapshotRuleSaveResult.AlreadyExistsButNotEnabled,
+                                        SnapshotRuleSaveResult.UpdatedButNotEnabled -> {
+                                            ToastUtils.show(notEnabledText)
                                             onDismiss()
                                         }
                                         is SnapshotRuleSaveResult.Failed -> {
