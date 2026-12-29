@@ -963,7 +963,7 @@ private fun GkSnapshotGenerateRuleContent(
 ) {
     val generated = remember(tree, node) { SnapshotRuleGenerator.generate(tree, node) }
     val ruleId = remember(tree, node) { randomSnapshotRuleId() }
-    var longClick by remember { mutableStateOf(false) }
+    var selectedAction by remember { mutableStateOf<String?>(null) }
     var cooldownMinutes by remember { mutableStateOf<Int?>(null) }
     var delayedTrigger by remember { mutableStateOf(false) }
     var delaySecondsText by remember { mutableStateOf("3") }
@@ -1014,19 +1014,30 @@ private fun GkSnapshotGenerateRuleContent(
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = !longClick,
-                            onClick = { longClick = false },
+                            selected = selectedAction == null,
+                            onClick = { selectedAction = null },
                             label = {
                                 Text(stringResource(Res.string.snapshot_generate_rule_action_click))
                             },
                         )
                         FilterChip(
-                            selected = longClick,
-                            onClick = { longClick = true },
+                            selected = selectedAction == "longClick",
+                            onClick = { selectedAction = "longClick" },
                             label = {
                                 Text(
                                     stringResource(
                                         Res.string.snapshot_generate_rule_action_long_click
+                                    )
+                                )
+                            },
+                        )
+                        FilterChip(
+                            selected = selectedAction == "mediaNext",
+                            onClick = { selectedAction = "mediaNext" },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_action_media_next
                                     )
                                 )
                             },
@@ -1144,7 +1155,7 @@ private fun GkSnapshotGenerateRuleContent(
                                         tree = tree,
                                         node = node,
                                         generated = generated,
-                                        action = if (longClick) "longClick" else null,
+                                        action = selectedAction,
                                         preferredRuleId = ruleId,
                                         cooldownMs = cooldownMinutes?.times(60_000L),
                                         delayMs =

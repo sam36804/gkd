@@ -3,6 +3,10 @@ package li.gkd.app.matching.action
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import android.content.Context
+import android.media.AudioManager
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.time.Duration.Companion.milliseconds
@@ -234,6 +238,31 @@ sealed class ActionPerformer(val action: String) {
         }
     }
 
+    data object MediaNext : ActionPerformer("mediaNext") {
+        override suspend fun performAction(
+            node: AccessibilityNodeInfo,
+            locationProps: RawSubscription.LocationProps,
+            captureInputs: Boolean,
+        ): ActionResult {
+            val service = A11yService.instance
+                ?: return ActionResult(action = action, result = false)
+            val audioManager =
+                service.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    ?: return ActionResult(action = action, result = false)
+            val now = SystemClock.uptimeMillis()
+            val result = observeActionOperation("AudioManager.dispatchMediaKeyEvent:MEDIA_NEXT") {
+                audioManager.dispatchMediaKeyEvent(
+                    KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 0)
+                )
+                audioManager.dispatchMediaKeyEvent(
+                    KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT, 0)
+                )
+                true
+            }
+            return ActionResult(action = action, result = result)
+        }
+    }
+
     data object Swipe : ActionPerformer("swipe") {
         override suspend fun performAction(
             node: AccessibilityNodeInfo,
@@ -303,6 +332,7 @@ sealed class ActionPerformer(val action: String) {
                 LongClick,
                 Back,
                 None,
+                MediaNext,
                 Swipe,
             )
         }
