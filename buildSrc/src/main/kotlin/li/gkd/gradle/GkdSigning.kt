@@ -41,7 +41,15 @@ internal inline fun Project.resolveSigningConfig(
     val path = buildProperty("${prefix}_STORE_FILE").orNull ?: return fallback
     val resolvedStoreFile = baseDir.resolve(path)
     // Fork CI without signing secrets writes an empty keystore file; fall back to debug signing.
-    if (!resolvedStoreFile.isFile || resolvedStoreFile.length() == 0L) return fallback
+    // Say so loudly: a release APK signed with the debug key cannot upgrade
+    // (or be upgraded by) a formally signed build with the same package id.
+    if (!resolvedStoreFile.isFile || resolvedStoreFile.length() == 0L) {
+        println(
+            "WARNING: $name signing store file missing or empty " +
+                "(${resolvedStoreFile.path}); falling back to debug signing"
+        )
+        return fallback
+    }
     return configs.create(name).apply {
         storeFile = resolvedStoreFile
         storePassword = buildProperty("${prefix}_STORE_PASSWORD").orNull

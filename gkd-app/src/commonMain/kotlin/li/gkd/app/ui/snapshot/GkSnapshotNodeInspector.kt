@@ -971,7 +971,9 @@ private fun GkSnapshotGenerateRuleContent(
     val delayValid = !delayedTrigger || (delaySeconds != null && delaySeconds in 1..3600)
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.padding(16.dp)) {
+    Column(
+        Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(16.dp)
+    ) {
                 Text(
                     stringResource(Res.string.snapshot_generate_rule_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -981,7 +983,6 @@ private fun GkSnapshotGenerateRuleContent(
                 tree.snapshot.activityId?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
-                Text("规则 ID：$ruleId", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 if (generated == null) {
                     Text(stringResource(Res.string.snapshot_generate_rule_no_selector))
@@ -1146,6 +1147,12 @@ private fun GkSnapshotGenerateRuleContent(
                         val existsText = stringResource(Res.string.snapshot_generate_rule_exists)
                         val updatedText =
                             stringResource(Res.string.snapshot_generate_rule_updated)
+                        val notEnabledText =
+                            stringResource(Res.string.snapshot_generate_rule_not_enabled)
+                        val failedText = stringResource(
+                            Res.string.snapshot_generate_rule_failed,
+                            "%1$s",
+                        )
                         TextButton(
                             enabled = !saving && delayValid,
                             onClick = {
@@ -1179,8 +1186,16 @@ private fun GkSnapshotGenerateRuleContent(
                                             ToastUtils.show(updatedText)
                                             onDismiss()
                                         }
+                                        SnapshotRuleSaveResult.SavedButNotEnabled,
+                                        SnapshotRuleSaveResult.AlreadyExistsButNotEnabled,
+                                        SnapshotRuleSaveResult.UpdatedButNotEnabled -> {
+                                            ToastUtils.show(notEnabledText)
+                                            onDismiss()
+                                        }
                                         is SnapshotRuleSaveResult.Failed -> {
-                                            ToastUtils.show(result.message)
+                                            ToastUtils.show(
+                                                failedText.replace("%1$s", result.message)
+                                            )
                                         }
                                     }
                                 }

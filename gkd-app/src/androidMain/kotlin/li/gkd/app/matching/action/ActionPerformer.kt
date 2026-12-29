@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import li.gkd.app.app
 import li.gkd.app.data.calc
 import li.gkd.app.matching.diagnostics.MatchActionOperation
 import li.gkd.app.matching.diagnostics.MatchActionTarget
@@ -244,21 +245,54 @@ sealed class ActionPerformer(val action: String) {
             locationProps: RawSubscription.LocationProps,
             captureInputs: Boolean,
         ): ActionResult {
-            val service = A11yService.instance
-                ?: return ActionResult(action = action, result = false)
+            // Privileged mode has no accessibility service instance, so do
+            // not tie this action to A11yService. Prefer privileged key
+            // injection when available (its result reports whether the
+            // input was actually injected); otherwise dispatch through the
+            // application context. dispatchMediaKeyEvent has no return
+            // value and there is no media-session permission to verify a
+            // track change, so a true result here means "dispatched".
+            val privileged =
+                privilegeContextFlow.value?.let { privilege ->
+                    observeActionOperation("PrivilegedMediaNext") {
+                        privilege.keyevent(KeyEvent.KEYCODE_MEDIA_NEXT)
+                    }
+                }
+            if (privileged != null) {
+                return ActionResult(action = action, result = privileged)
+            }
             val audioManager =
-                service.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                     ?: return ActionResult(action = action, result = false)
             val now = SystemClock.uptimeMillis()
-            val result = observeActionOperation("AudioManager.dispatchMediaKeyEvent:MEDIA_NEXT") {
-                audioManager.dispatchMediaKeyEvent(
-                    KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, 0)
-                )
-                audioManager.dispatchMediaKeyEvent(
-                    KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT, 0)
-                )
-                true
-            }
+            val result =
+                try {
+                    observeActionOperation(
+                        "AudioManager.dispatchMediaKeyEvent:MEDIA_NEXT"
+                    ) {
+                        audioManager.dispatchMediaKeyEvent(
+                            KeyEvent(
+                                now,
+                                now,
+                                KeyEvent.ACTION_DOWN,
+                                KeyEvent.KEYCODE_MEDIA_NEXT,
+                                0,
+                            )
+                        )
+                        audioManager.dispatchMediaKeyEvent(
+                            KeyEvent(
+                                now,
+                                now,
+                                KeyEvent.ACTION_UP,
+                                KeyEvent.KEYCODE_MEDIA_NEXT,
+                                0,
+                            )
+                        )
+                        true
+                    }
+                } catch (e: Exception) {
+                    false
+                }
             return ActionResult(action = action, result = result)
         }
     }

@@ -12,16 +12,47 @@ data class GeneratedSelector(
 /**
  * Builds a GKD selector for [node] and validates uniqueness against the snapshot tree.
  * Preference: vid > text > desc > id, combined with class name when needed.
- * When still not unique, walks up ancestors adding a parent constraint.
+ * When still not unique, walks up ancestors adding an ancestor constraint.
+ *
+ * A node without vid/text/desc/id yields null: a class-only selector such as
+ * `Button[clickable=true]` is unique in one snapshot far too easily and would
+ * click whatever same-class node appears later on the same activity.
  */
 object SnapshotRuleGenerator {
 
-    private fun esc(value: String): String =
-        value.replace("\\", "\\\\").replace("'", "\\'")
+    // The selector string scanner rejects raw control characters, so every
+    // control character in node text/desc must be escaped, not just quotes.
+    private fun esc(value: String): String = buildString(value.length) {
+        for (char in value) {
+            when (char) {
+                '\\' -> append("\\\\")
+                '\'' -> append("\\'")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\b' -> append("\\b")
+                else ->
+                    if (char.code < 0x20 || char.code in 0xd800..0xdfff) {
+                        append("\\u")
+                        append(char.code.toString(16).padStart(4, '0'))
+                    } else {
+                        append(char)
+                    }
+            }
+        }
+    }
 
+    // Selector identifiers are [A-Za-z_][A-Za-z0-9_]* only. Inner/anonymous
+    // class names containing '$', leading digits or non-ASCII letters cannot
+    // be written as a class selector; emitting them would produce a selector
+    // that fails to compile and a rule group that silently never matches.
     private fun simpleName(name: String?): String? {
         val simple = name?.substringAfterLast('.')?.takeIf { it.isNotBlank() } ?: return null
-        return simple.takeIf { it.all { c -> c.isLetterOrDigit() || c == '_' || c == '$' } }
+        val first = simple.first()
+        if (!(first in 'a'..'z' || first in 'A'..'Z' || first == '_')) return null
+        return simple.takeIf {
+            it.all { c -> c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' }
+        }
     }
 
     private data class Candidate(
@@ -33,13 +64,23 @@ object SnapshotRuleGenerator {
     private fun candidates(node: NodeInfo): List<Candidate> {
         val attr = node.attr
         val cls = simpleName(attr.name)
+        // The user picked a node they could see; do not let a hidden duplicate
+        // satisfy the rule later. Invisible nodes get no such constraint so
+        // the selector still describes the node that was actually picked.
+        val visibleSuffix = if (attr.visibleToUser) "[visibleToUser=true]" else ""
+        fun visibleOk(other: NodeInfo): Boolean =
+            !attr.visibleToUser || other.attr.visibleToUser
         val list = mutableListOf<Candidate>()
         fun add(base: String, pred: (NodeInfo) -> Boolean, note: String) {
-            list += Candidate(base, pred, note)
+            list += Candidate(
+                "$base$visibleSuffix",
+                { pred(it) && visibleOk(it) },
+                note,
+            )
             if (cls != null) {
                 list += Candidate(
-                    "$cls$base",
-                    { pred(it) && simpleName(it.attr.name) == cls },
+                    "$cls$base$visibleSuffix",
+                    { pred(it) && visibleOk(it) && simpleName(it.attr.name) == cls },
                     "$note+类名",
                 )
             }
@@ -65,13 +106,6 @@ object SnapshotRuleGenerator {
                 "text+desc",
             )
         }
-        if (list.isEmpty() && cls != null) {
-            list += Candidate(
-                "$cls[clickable=${attr.clickable}]",
-                { simpleName(it.attr.name) == cls && it.attr.clickable == attr.clickable },
-                "仅类名",
-            )
-        }
         return list
     }
 
@@ -91,42 +125,42 @@ object SnapshotRuleGenerator {
                 bestCandidate = cand
             }
         }
-        // Not unique: constrain by nearest identifiable ancestor.
+        // Not unique: constrain by an identifiable ancestor. In selector
+        // syntax `A > B` means A is any ancestor of B, so uniqueness must be
+        // counted over the whole ancestor chain; capping the walk would
+        // report "unique" for a selector that really matches more nodes.
         val base = best ?: return null
         val baseCandidate = bestCandidate ?: return null
         var parentId = node.pid
-        var depth = 0
-        while (parentId in tree.nodes && depth < 6) {
+        val visitedAncestors = mutableSetOf<Int>()
+        while (parentId in tree.nodes && visitedAncestors.add(parentId)) {
             val parent = tree.nodes.getValue(parentId)
             for (pc in candidates(parent)) {
                 val selector = "${pc.selector} > ${base.selector}"
-                // Count nodes matching base whose ancestor chain contains a pc match
-                // at the same relative depth as the selected node.
                 val count = all.count { candidate ->
                     if (!baseCandidate.predicate(candidate)) return@count false
                     var pid = candidate.pid
-                    var d = 0
+                    val visited = mutableSetOf<Int>()
                     var found = false
-                    while (pid in tree.nodes && d < 6) {
+                    while (pid in tree.nodes && visited.add(pid)) {
                         val p = tree.nodes.getValue(pid)
                         if (pc.predicate(p)) {
                             found = true
                             break
                         }
                         pid = p.pid
-                        d++
                     }
                     found
                 }
                 if (count == 1) {
                     return GeneratedSelector(selector, 1, true, "${base.note}+父级约束")
                 }
-                if (count in 2 until base.matchCount) {
+                val currentBest = best
+                if (currentBest != null && count in 2 until currentBest.matchCount) {
                     best = GeneratedSelector(selector, count, false, "${base.note}+父级约束")
                 }
             }
             parentId = parent.pid
-            depth++
         }
         return best
     }

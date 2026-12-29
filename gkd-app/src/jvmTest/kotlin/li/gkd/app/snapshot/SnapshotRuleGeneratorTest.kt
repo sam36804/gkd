@@ -18,6 +18,7 @@ class SnapshotRuleGeneratorTest {
         vid: String? = null,
         text: String? = null,
         desc: String? = null,
+        visible: Boolean = true,
     ) = NodeInfo(
         id,
         pid,
@@ -35,7 +36,7 @@ class SnapshotRuleGeneratorTest {
             null,
             false,
             false,
-            true,
+            visible,
             0,
             0,
             100,
@@ -68,7 +69,7 @@ class SnapshotRuleGeneratorTest {
     fun uniqueVidPreferred() {
         val target = node(2, 1, vid = "close_btn", text = "关闭")
         val result = SnapshotRuleGenerator.generate(tree(listOf(node(1, -1), target)), target)
-        assertEquals("[vid='close_btn']", result?.selector)
+        assertEquals("[vid='close_btn'][visibleToUser=true]", result?.selector)
         assertTrue(result!!.unique)
     }
 
@@ -80,7 +81,7 @@ class SnapshotRuleGeneratorTest {
                 tree(listOf(node(1, -1), target, node(3, 1, text = "其他"))),
                 target,
             )
-        assertEquals("[text='跳过']", result?.selector)
+        assertEquals("[text='跳过'][visibleToUser=true]", result?.selector)
         assertTrue(result!!.unique)
     }
 
@@ -112,8 +113,57 @@ class SnapshotRuleGeneratorTest {
     }
 
     @Test
-    fun noIdentityReturnsClassFallbackOrNull() {
-        val target = node(2, 1, name = "")
+    fun noIdentityReturnsNull() {
+        // A class-only selector would click any same-class node later.
+        val target = node(2, 1, name = "android.widget.Button")
         assertNull(SnapshotRuleGenerator.generate(tree(listOf(node(1, -1), target)), target))
+        val unnamed = node(2, 1, name = "")
+        assertNull(SnapshotRuleGenerator.generate(tree(listOf(node(1, -1), unnamed)), unnamed))
+    }
+
+    @Test
+    fun controlCharactersAreEscaped() {
+        val target = node(2, 1, text = "第一行\n第二行\t'引号'")
+        val result = SnapshotRuleGenerator.generate(tree(listOf(node(1, -1), target)), target)
+        assertTrue(result!!.unique)
+        assertFalse(result.selector.contains('\n'))
+        assertFalse(result.selector.contains('\t'))
+        assertTrue(result.selector.contains("\\n"))
+        assertTrue(result.selector.contains("\\'"))
+    }
+
+    @Test
+    fun innerClassNameIsNotEmitted() {
+        val target = node(2, 1, name = "com.example.Outer\$Inner", vid = "close_btn")
+        val result = SnapshotRuleGenerator.generate(tree(listOf(node(1, -1), target)), target)
+        assertEquals("[vid='close_btn'][visibleToUser=true]", result?.selector)
+    }
+
+    @Test
+    fun hiddenDuplicateDoesNotBreakUniqueness() {
+        val target = node(2, 1, text = "关闭")
+        val hidden = node(3, 1, text = "关闭", visible = false)
+        val result =
+            SnapshotRuleGenerator.generate(tree(listOf(node(1, -1), target, hidden)), target)
+        assertTrue(result!!.unique, result.toString())
+    }
+
+    @Test
+    fun deepAncestorDuplicateIsNotUnique() {
+        // `A > B` matches any ancestor, however deep. The other duplicate
+        // sits more than six levels below an identical container, so a
+        // depth-capped count would wrongly report this selector unique.
+        val boxA = node(10, 1, name = "android.widget.FrameLayout", vid = "box")
+        val target = node(11, 10, text = "关闭")
+        val boxB = node(20, 1, name = "android.widget.FrameLayout", vid = "box")
+        val chain = (21..27).map { id -> node(id, id - 1, name = "android.widget.FrameLayout") }
+        val other = node(28, 27, text = "关闭")
+        val result =
+            SnapshotRuleGenerator.generate(
+                tree(listOf(node(1, -1), boxA, target, boxB) + chain + other),
+                target,
+            )
+        assertFalse(result!!.unique, result.toString())
+        assertEquals(2, result.matchCount)
     }
 }
