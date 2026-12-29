@@ -1,44 +1,20 @@
 package li.gkd.app.snapshot
 
-import kotlin.random.Random
-import li.gkd.app.app.AppInfoRepository
 import li.gkd.app.model.NodeInfo
-import li.gkd.app.rule.RuleGroupPolicy
 import li.gkd.app.subscription.RawSubscription
 import li.gkd.app.subscription.SubscriptionEditResult
 import li.gkd.app.subscription.SubscriptionRepository
-import li.gkd.db.SubscriptionConfigStore
 import li.gkd.db.SubscriptionIds
-import li.gkd.selector.Selector
-import li.gkd.selector.SelectorCompileResult
-import li.gkd.selector.SelectorTypeResult
-import li.gkd.selector.createDefaultSelectorTypeModel
+import kotlin.random.Random
 
 sealed interface SnapshotRuleSaveResult {
     data object Saved : SnapshotRuleSaveResult
     data object AlreadyExists : SnapshotRuleSaveResult
     data object Updated : SnapshotRuleSaveResult
-
-    // The rule is stored, but the local subscription, the app entry, a
-    // category or a saved group switch is off, so it will not run yet.
-    // Reporting plain "saved and enabled" in that state is a false success.
-    data object SavedButNotEnabled : SnapshotRuleSaveResult
-    data object AlreadyExistsButNotEnabled : SnapshotRuleSaveResult
-    data object UpdatedButNotEnabled : SnapshotRuleSaveResult
     data class Failed(val message: String) : SnapshotRuleSaveResult
 }
 
 fun randomSnapshotRuleId(): Int = Random.nextInt(100000, 1000000)
-
-private fun canonicalAction(action: String?): String =
-    if (action == null || action == "click") "click" else action
-
-private fun sanitizeLabel(raw: String?): String =
-    raw.orEmpty()
-        .map { if (it.isWhitespace() || it.code < 0x20) ' ' else it }
-        .joinToString("")
-        .trim()
-        .replace(Regex(" +"), " ")
 
 private fun nullsRule(
     key: Int,
@@ -84,60 +60,6 @@ private fun nullsRule(
     versionName = null,
 )
 
-/**
- * Whether [rule] in [group] already does exactly what the generated rule
- * would do. A rule that merely contains the selector among several matches,
- * targets another activity, is disabled, or carries extra gates
- * (preKeys/excludes/limits/timing) is not equivalent: treating it as
- * "already exists" would leave the user without a working rule, and
- * rewriting its cooldown would silently change a hand-written rule.
- */
-private fun isEquivalentRule(
-    group: RawSubscription.RawAppGroup,
-    rule: RawSubscription.RawAppRule,
-    selector: String,
-    action: String?,
-    activityIds: List<String>?,
-): Boolean =
-    group.valid &&
-        group.enable != false &&
-        group.scopeKeys.isNullOrEmpty() &&
-        group.excludeActivityIds.isNullOrEmpty() &&
-        group.actionMaximum == null &&
-        group.actionMaximumKey == null &&
-        group.matchDelay == null &&
-        group.matchTime == null &&
-        group.forcedTime == null &&
-        group.priorityTime == null &&
-        group.priorityActionMaximum == null &&
-        group.fastQuery == null &&
-        group.matchRoot == null &&
-        group.versionCode == null &&
-        group.versionName == null &&
-        group.ignoreGlobalGroupMatch == null &&
-        canonicalAction(rule.action) == canonicalAction(action) &&
-        rule.matches == listOf(selector) &&
-        rule.anyMatches.isNullOrEmpty() &&
-        rule.excludeMatches.isNullOrEmpty() &&
-        rule.excludeAllMatches.isNullOrEmpty() &&
-        rule.preKeys.isNullOrEmpty() &&
-        rule.position == null &&
-        rule.swipeArg == null &&
-        rule.actionCdKey == null &&
-        rule.actionMaximum == null &&
-        rule.actionMaximumKey == null &&
-        rule.matchDelay == null &&
-        rule.matchTime == null &&
-        rule.forcedTime == null &&
-        rule.priorityTime == null &&
-        rule.priorityActionMaximum == null &&
-        rule.fastQuery == null &&
-        rule.matchRoot == null &&
-        rule.versionCode == null &&
-        rule.versionName == null &&
-        rule.excludeActivityIds.isNullOrEmpty() &&
-        (rule.activityIds ?: group.activityIds) == activityIds
-
 suspend fun saveSnapshotRule(
     tree: SnapshotNodeTree,
     node: NodeInfo,
@@ -148,97 +70,39 @@ suspend fun saveSnapshotRule(
     delayMs: Long? = null,
 ): SnapshotRuleSaveResult {
     val snapshot = tree.snapshot
-    if (snapshot.appId.isBlank()) {
-        return SnapshotRuleSaveResult.Failed("snapshot appId is blank")
-    }
-    if (action != null && action != "longClick" && action != "mediaNext") {
-        return SnapshotRuleSaveResult.Failed("unsupported action: $action")
-    }
-    if (cooldownMs != null && cooldownMs <= 0) {
-        return SnapshotRuleSaveResult.Failed("cooldown must be positive")
-    }
-    if (delayMs != null && delayMs !in 1..3_600_000L) {
-        return SnapshotRuleSaveResult.Failed("delay out of range")
-    }
-    // Never persist a selector that does not compile: the group would be
-    // marked invalid, excluded from matching, and still reported as saved.
-    when (val compiled = Selector.compile(generated.selector)) {
-        is SelectorCompileResult.Failure ->
-            return SnapshotRuleSaveResult.Failed(compiled.error.message ?: "invalid selector")
-        is SelectorCompileResult.Success -> {
-            val typed = compiled.value.validateType(createDefaultSelectorTypeModel())
-            if (typed is SelectorTypeResult.Failure) {
-                return SnapshotRuleSaveResult.Failed(
-                    typed.error.message ?: "invalid selector"
-                )
-            }
-        }
-    }
     val label =
-        sanitizeLabel(node.attr.text).takeIf { it.isNotBlank() }
-            ?: sanitizeLabel(node.attr.desc).takeIf { it.isNotBlank() }
-            ?: sanitizeLabel(node.attr.vid).takeIf { it.isNotBlank() }
-            ?: sanitizeLabel(node.attr.name?.substringAfterLast('.')).takeIf { it.isNotBlank() }
+        node.attr.text?.takeIf { it.isNotBlank() }
+            ?: node.attr.desc?.takeIf { it.isNotBlank() }
+            ?: node.attr.vid?.takeIf { it.isNotBlank() }
+            ?: node.attr.name?.substringAfterLast('.')
             ?: "节点"
-    val activityIds =
-        snapshot.activityId?.takeIf { it.isNotBlank() }?.let { listOf(it) }
-    val desiredResetMatch = if (cooldownMs == null) null else "app"
-    // Saved group switches for keys that no longer exist must not be
-    // inherited by a new group that happens to reuse the key.
-    val configBefore =
-        try {
-            SubscriptionConfigStore.capture()
-        } catch (e: Exception) {
-            return SnapshotRuleSaveResult.Failed(e.message ?: e.toString())
-        }
-    val reservedConfigKeys =
-        configBefore.appGroupConfigs
-            .filter { it.subsId == SubscriptionIds.LOCAL && it.appId == snapshot.appId }
-            .map { it.groupKey }
-            .toSet()
+    val groupName =
+        "快照生成-$label-${(generated.selector.hashCode() and 0xffff).toString(16)}".take(48)
     var alreadyExists = false
     var updated = false
-    var resultGroupKey: Int? = null
+    val desiredResetMatch = if (cooldownMs == null) null else "app"
     val result =
         try {
             SubscriptionRepository.editSubscription(SubscriptionIds.LOCAL) { subscription ->
-                val groups = subscription.getAppGroups(snapshot.appId)
-                // Only the first equivalent rule is considered/updated; other
-                // rules that happen to mention the selector are left alone.
-                var equivalentGroup: RawSubscription.RawAppGroup? = null
-                var equivalentRuleIndex = -1
-                for (group in groups) {
-                    val index =
-                        group.rules.indexOfFirst { rule ->
-                            isEquivalentRule(
-                                group,
-                                rule,
-                                generated.selector,
-                                action,
-                                activityIds,
-                            )
+                val matchingRules =
+                    subscription.getAppGroups(snapshot.appId).flatMap { group ->
+                        group.rules.filter { rule ->
+                            rule.matches?.contains(generated.selector) == true &&
+                                rule.action == action
                         }
-                    if (index >= 0) {
-                        equivalentGroup = group
-                        equivalentRuleIndex = index
-                        break
                     }
-                }
-                val eqGroup = equivalentGroup
-                if (eqGroup != null) {
-                    val rule = eqGroup.rules[equivalentRuleIndex]
-                    resultGroupKey = eqGroup.key
-                    val effectiveCd = rule.actionCd ?: eqGroup.actionCd
-                    val effectiveDelay = rule.actionDelay ?: eqGroup.actionDelay
-                    val effectiveReset = rule.resetMatch ?: eqGroup.resetMatch
+                if (matchingRules.isNotEmpty()) {
                     if (
-                        effectiveCd == cooldownMs &&
-                            effectiveDelay == delayMs &&
-                            effectiveReset == desiredResetMatch
+                        matchingRules.all {
+                            it.actionCd == cooldownMs &&
+                                it.resetMatch == desiredResetMatch &&
+                                it.actionDelay == delayMs
+                        }
                     ) {
                         alreadyExists = true
                         SubscriptionEditResult.Success(subscription)
                     } else {
+                        // 已有相同规则时只更新冷却/延时，不重复添加一条
                         updated = true
                         SubscriptionEditResult.Success(
                             subscription.copy(
@@ -250,32 +114,26 @@ suspend fun saveSnapshotRule(
                                             app.copy(
                                                 groups =
                                                     app.groups.map { group ->
-                                                        if (group.key != eqGroup.key) {
-                                                            group
-                                                        } else {
-                                                            group.copy(
-                                                                rules =
-                                                                    group.rules.mapIndexed {
-                                                                        index,
-                                                                        candidate ->
-                                                                        if (
-                                                                            index ==
-                                                                                equivalentRuleIndex
-                                                                        ) {
-                                                                            candidate.copy(
-                                                                                actionCd =
-                                                                                    cooldownMs,
-                                                                                actionDelay =
-                                                                                    delayMs,
-                                                                                resetMatch =
-                                                                                    desiredResetMatch,
-                                                                            )
-                                                                        } else {
-                                                                            candidate
-                                                                        }
+                                                        group.copy(
+                                                            rules =
+                                                                group.rules.map { rule ->
+                                                                    if (
+                                                                        rule.matches?.contains(
+                                                                            generated.selector
+                                                                        ) == true &&
+                                                                            rule.action == action
+                                                                    ) {
+                                                                        rule.copy(
+                                                                            actionCd = cooldownMs,
+                                                                            actionDelay = delayMs,
+                                                                            resetMatch =
+                                                                                desiredResetMatch,
+                                                                        )
+                                                                    } else {
+                                                                        rule
                                                                     }
-                                                            )
-                                                        }
+                                                                }
+                                                        )
                                                     }
                                             )
                                         }
@@ -284,55 +142,13 @@ suspend fun saveSnapshotRule(
                         )
                     }
                 } else {
-                    // Reserve every key that is already used or referenced, so
-                    // the new group cannot suddenly become another rule's
-                    // scope/cooldown/prerequisite target or inherit a stale
-                    // saved switch.
-                    val usedIds = mutableSetOf<Int>()
-                    usedIds += reservedConfigKeys
-                    usedIds += subscription.globalGroups.map { it.key }
-                    usedIds += subscription.categories.map { it.key }
-                    groups.forEach { group ->
-                        usedIds += group.key
-                        usedIds += group.scopeKeys.orEmpty()
-                        group.actionCdKey?.let { usedIds += it }
-                        group.actionMaximumKey?.let { usedIds += it }
-                        group.rules.forEach { rule ->
-                            rule.key?.let { usedIds += it }
-                            usedIds += rule.preKeys.orEmpty()
-                            rule.actionCdKey?.let { usedIds += it }
-                            rule.actionMaximumKey?.let { usedIds += it }
-                        }
-                    }
+                    // 规则 ID 随机 6 位，查重冲突重随，避免每次都是 1 只能存一个
+                    val usedIds =
+                        subscription.getAppGroups(snapshot.appId).flatMap { group ->
+                            listOf(group.key) + group.rules.mapNotNull { it.key }
+                        }.toSet()
                     var ruleId = preferredRuleId
-                    var attempts = 0
-                    while (
-                        (ruleId !in 100000..999999 || ruleId in usedIds) && attempts < 10000
-                    ) {
-                        ruleId = randomSnapshotRuleId()
-                        attempts++
-                    }
-                    if (ruleId in usedIds) {
-                        return@editSubscription SubscriptionEditResult.Rejected(
-                            li.gkd.app.subscription.SubscriptionFailureReason
-                                .RuleNameDuplicate,
-                            listOf("rule id"),
-                        )
-                    }
-                    resultGroupKey = ruleId
-                    // Keep the hash suffix inside the length budget and make
-                    // the name unique instead of failing on a name collision
-                    // with an unrelated group.
-                    val hash =
-                        (generated.selector.hashCode() and 0xffff).toString(16).padStart(4, '0')
-                    val baseName = "快照生成-${label.take(20)}-$hash"
-                    val existingNames = groups.map { it.name }.toSet()
-                    var groupName = baseName
-                    var suffix = 2
-                    while (groupName in existingNames) {
-                        groupName = "$baseName-$suffix"
-                        suffix++
-                    }
+                    while (ruleId in usedIds) ruleId = randomSnapshotRuleId()
                     val group =
                         RawSubscription.RawAppGroup(
                             key = ruleId,
@@ -357,13 +173,15 @@ suspend fun saveSnapshotRule(
                             snapshotUrls = null,
                             excludeSnapshotUrls = null,
                             exampleUrls = null,
-                            activityIds = activityIds,
+                            activityIds =
+                                snapshot.activityId?.takeIf { it.isNotBlank() }
+                                    ?.let { listOf(it) },
                             excludeActivityIds = null,
                             rules =
                                 listOf(
                                     nullsRule(
                                         key = ruleId,
-                                        name = label.take(48),
+                                        name = label,
                                         action = action,
                                         selector = generated.selector,
                                         activityId = snapshot.activityId,
@@ -389,58 +207,11 @@ suspend fun saveSnapshotRule(
     return when (result) {
         is SubscriptionEditResult.Rejected ->
             SnapshotRuleSaveResult.Failed(result.errorMessage.toString())
-        is SubscriptionEditResult.Success -> {
-            val enabled = isEffectivelyEnabled(snapshot.appId, resultGroupKey)
+        is SubscriptionEditResult.Success ->
             when {
-                alreadyExists ->
-                    if (enabled) SnapshotRuleSaveResult.AlreadyExists
-                    else SnapshotRuleSaveResult.AlreadyExistsButNotEnabled
-                updated ->
-                    if (enabled) SnapshotRuleSaveResult.Updated
-                    else SnapshotRuleSaveResult.UpdatedButNotEnabled
-                else ->
-                    if (enabled) SnapshotRuleSaveResult.Saved
-                    else SnapshotRuleSaveResult.SavedButNotEnabled
+                alreadyExists -> SnapshotRuleSaveResult.AlreadyExists
+                updated -> SnapshotRuleSaveResult.Updated
+                else -> SnapshotRuleSaveResult.Saved
             }
-        }
-    }
-}
-
-private suspend fun isEffectivelyEnabled(appId: String, groupKey: Int?): Boolean {
-    if (groupKey == null) return false
-    return try {
-        val config = SubscriptionConfigStore.capture()
-        val subscriptionEnabled =
-            config.subsItems.find { it.id == SubscriptionIds.LOCAL }?.enable ?: false
-        if (!subscriptionEnabled) return false
-        val appEnabled =
-            config.appConfigs
-                .find { it.subsId == SubscriptionIds.LOCAL && it.appId == appId }
-                ?.enable
-                ?: (AppInfoRepository.snapshot?.apps?.containsKey(appId) == true)
-        if (!appEnabled) return false
-        val subscription =
-            SubscriptionRepository.snapshotFlow.value.value
-                ?.subscriptions
-                ?.get(SubscriptionIds.LOCAL)
-                ?: return false
-        val group =
-            subscription.getAppGroups(appId).find { it.key == groupKey } ?: return false
-        val groupConfig =
-            config.appGroupConfigs.find {
-                it.subsId == SubscriptionIds.LOCAL &&
-                    it.appId == appId &&
-                    it.groupKey == groupKey
-            }
-        val category = subscription.getCategory(group.name)
-        val categoryConfig =
-            category?.let { cat ->
-                config.categoryConfigs.find {
-                    it.subsId == SubscriptionIds.LOCAL && it.categoryKey == cat.key
-                }
-            }
-        RuleGroupPolicy.getGroupEnabled(group, groupConfig, category, categoryConfig)
-    } catch (e: Exception) {
-        false
     }
 }
