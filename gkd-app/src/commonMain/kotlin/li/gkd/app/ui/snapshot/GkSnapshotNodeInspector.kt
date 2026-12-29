@@ -971,7 +971,9 @@ private fun GkSnapshotGenerateRuleContent(
     val delayValid = !delayedTrigger || (delaySeconds != null && delaySeconds in 1..3600)
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.padding(16.dp)) {
+    Column(
+        Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(16.dp)
+    ) {
                 Text(
                     stringResource(Res.string.snapshot_generate_rule_title),
                     style = MaterialTheme.typography.titleMedium,
