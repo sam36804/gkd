@@ -190,6 +190,30 @@ fun AdvancedPage(
                 title = stringResource(Res.string.external_calls_title),
                 onClick = { mainVm.navigator.navigate(ExternalCallsRoute) },
             )
+            AdvancedSectionTitle(stringResource(Res.string.flclash_exit_delay_title))
+            GkSettingItem(
+                title = stringResource(Res.string.flclash_exit_delay_title),
+                subtitle = stringResource(Res.string.flclash_exit_delay_subtitle),
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = itemHorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(1, 5, 10).forEach { sec ->
+                    TextButton(
+                        onClick = {
+                            SettingsRepository.updateSettings { it.copy(flclashExitDelaySec = sec) }
+                        },
+                    ) {
+                        Text(
+                            text = if (store.flclashExitDelaySec == sec) "● ${sec}s" else "${sec}s",
+                            color = if (store.flclashExitDelaySec == sec)
+                                MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             AdvancedSectionTitle(stringResource(Res.string.advanced_upload_share))
             GkSettingItem(
                 title = stringResource(Res.string.github_cookie_label),

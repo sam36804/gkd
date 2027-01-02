@@ -1258,4 +1258,6 @@
     <string name="snapshot_node_property_quick_find">Supports quick find</string>
     <string name="snapshot_node_expand">Expand</string>
     <string name="snapshot_node_collapse">Collapse</string>
+    <string name="flclash_exit_delay_title">FlClash exit pause delay</string>
+    <string name="flclash_exit_delay_subtitle">Wait time before auto-pausing FlClash after leaving target apps</string>
 </resources>

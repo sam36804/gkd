@@ -60,6 +60,8 @@ data class SettingsStore(
     val subsExcludeAppGroupType: Int = appGroupType,
     val showDisabledRule: Boolean = true,
     val snapshotDisplayMode: Int = SnapshotDisplayMode.ByTime.value,
+    // FlClash 离开应用自动暂停延迟（秒），可选 1/5/10，默认 1
+    val flclashExitDelaySec: Int = 1,
 ) {
     val useA11y
         get() = automatorMode == AutomatorMode.A11y.value

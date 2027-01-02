@@ -1251,4 +1251,6 @@
     <string name="snapshot_node_property_quick_find">可快速查找</string>
     <string name="snapshot_node_expand">展开</string>
     <string name="snapshot_node_collapse">收起</string>
+    <string name="flclash_exit_delay_title">FlClash离开暂停延迟</string>
+    <string name="flclash_exit_delay_subtitle">离开目标应用后自动暂停 FlClash 的等待时间</string>
 </resources>
