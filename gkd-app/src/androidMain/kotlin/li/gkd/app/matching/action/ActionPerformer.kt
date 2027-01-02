@@ -48,7 +48,7 @@ private fun a11yGestureFallback(): A11yService? =
 // 透明页处理完即 finish，不进主页面。
 // mod9 离开触发：flclashStart 命中时登记当前应用并武装离开监视——
 // 同一应用会话只发一次启动（应用内节点变化不再重复触发）；
-// 前台离开全部已登记应用（切非目标/桌面/锁屏）满 5 秒自动发 STOP，
+// 前台离开全部已登记应用（切非目标/桌面/锁屏）满 1 秒自动发 STOP，
 // 延迟内回到任一已登记应用取消暂停，切到另一个已登记应用不暂停。
 // 因此只需启动组一条规则，暂停组不要再建（桌面出现变通会误关）。
 private suspend fun sendFlClashAction(start: Boolean): Boolean {
@@ -80,8 +80,8 @@ private suspend fun sendFlClashAction(start: Boolean): Boolean {
 
 // 离开监视：只在 flclashStart 武装后运行，暂停发出即自停，不常驻轮询。
 private object FlClashExitWatcher {
-    private const val EXIT_DELAY_MS = 5_000L
-    private const val POLL_MS = 1_000L
+    private const val EXIT_DELAY_MS = 1_000L
+    private const val POLL_MS = 250L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val watchedApps = mutableSetOf<String>()
     private var job: Job? = null
