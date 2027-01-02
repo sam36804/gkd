@@ -8,12 +8,18 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.util.Log
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import li.gkd.app.app
 import li.gkd.app.data.calc
@@ -22,6 +28,7 @@ import li.gkd.app.matching.diagnostics.MatchActionTarget
 import li.gkd.app.matching.diagnostics.MatchStage
 import li.gkd.app.matching.diagnostics.diagnosticText
 import li.gkd.app.matching.diagnostics.observeActionOperation
+import li.gkd.app.matching.input.topTaskAppId
 import li.gkd.app.model.ActionResult
 import li.gkd.app.priv.privilegeContextFlow
 import li.gkd.app.priv.toHidden
@@ -38,8 +45,12 @@ private fun a11yGestureFallback(): A11yService? =
 
 // FlClash 启停：与长按图标快捷方式同款 intent（显式 QuickActionActivity
 // + START/STOP + NEW_TASK|MULTIPLE_TASK），无障碍服务上下文后台发送，
-// 透明页处理完即 finish，不进主页面。规则侧建议 actionCd>=10000 防重复刷；
-// GKD 只有节点出现触发、没有离开事件，离开暂停不可靠，独立软件仍是主方案。
+// 透明页处理完即 finish，不进主页面。
+// mod9 离开触发：flclashStart 命中时登记当前应用并武装离开监视——
+// 同一应用会话只发一次启动（应用内节点变化不再重复触发）；
+// 前台离开全部已登记应用（切非目标/桌面/锁屏）满 5 秒自动发 STOP，
+// 延迟内回到任一已登记应用取消暂停，切到另一个已登记应用不暂停。
+// 因此只需启动组一条规则，暂停组不要再建（桌面出现变通会误关）。
 private suspend fun sendFlClashAction(start: Boolean): Boolean {
     val intent =
         Intent(
@@ -64,6 +75,64 @@ private suspend fun sendFlClashAction(start: Boolean): Boolean {
     } catch (e: Exception) {
         Log.w("flclashAction", "send failed start=$start", e)
         false
+    }
+}
+
+// 离开监视：只在 flclashStart 武装后运行，暂停发出即自停，不常驻轮询。
+private object FlClashExitWatcher {
+    private const val EXIT_DELAY_MS = 5_000L
+    private const val POLL_MS = 1_000L
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val watchedApps = mutableSetOf<String>()
+    private var job: Job? = null
+
+    /** 返回 true 表示本次应真正发送 START；已登记应用重复命中返回 false。 */
+    @Synchronized
+    fun arm(appId: String?): Boolean {
+        if (appId.isNullOrEmpty()) return true
+        val isNew = watchedApps.add(appId)
+        if (job?.isActive != true) {
+            job = scope.launch { watch() }
+        }
+        return isNew
+    }
+
+    @Synchronized
+    fun disarm() {
+        watchedApps.clear()
+        job?.cancel()
+        job = null
+    }
+
+    private suspend fun watch() {
+        var awaySince = 0L
+        while (true) {
+            delay(POLL_MS)
+            val watched = synchronized(this) { watchedApps.toSet() }
+            if (watched.isEmpty()) return
+            val powerManager =
+                app.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val screenOn = powerManager?.isInteractive != false
+            val foreground = topTaskAppId
+            if (screenOn && foreground in watched) {
+                awaySince = 0L
+                continue
+            }
+            val now = SystemClock.uptimeMillis()
+            if (awaySince == 0L) {
+                awaySince = now
+                continue
+            }
+            if (now - awaySince >= EXIT_DELAY_MS) {
+                synchronized(this) {
+                    watchedApps.clear()
+                    job = null
+                }
+                Log.i("flclashAction", "app exit, auto stop watched=$watched fg=$foreground")
+                sendFlClashAction(start = false)
+                return
+            }
+        }
     }
 }
 
@@ -337,8 +406,13 @@ sealed class ActionPerformer(val action: String) {
             node: AccessibilityNodeInfo,
             locationProps: RawSubscription.LocationProps,
             captureInputs: Boolean,
-        ): ActionResult =
-            ActionResult(action = action, result = sendFlClashAction(start = true))
+        ): ActionResult {
+            // 同一应用会话只发一次；离开监视由 watcher 负责自动暂停。
+            if (!FlClashExitWatcher.arm(node.packageName?.toString())) {
+                return ActionResult(action = action, result = true)
+            }
+            return ActionResult(action = action, result = sendFlClashAction(start = true))
+        }
     }
 
     data object FlClashStop : ActionPerformer("flclashStop") {
@@ -346,8 +420,10 @@ sealed class ActionPerformer(val action: String) {
             node: AccessibilityNodeInfo,
             locationProps: RawSubscription.LocationProps,
             captureInputs: Boolean,
-        ): ActionResult =
-            ActionResult(action = action, result = sendFlClashAction(start = false))
+        ): ActionResult {
+            FlClashExitWatcher.disarm()
+            return ActionResult(action = action, result = sendFlClashAction(start = false))
+        }
     }
 
     data object Swipe : ActionPerformer("swipe") {

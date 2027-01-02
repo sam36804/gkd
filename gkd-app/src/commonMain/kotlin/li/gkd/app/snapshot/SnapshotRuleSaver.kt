@@ -67,7 +67,8 @@ private fun nullsRule(
     actionDelay = delayMs,
     fastQuery = null,
     matchRoot = null,
-    actionMaximum = null,
+    // FlClash 同一应用会话只触发一次，离开后由 mod9 离开监视自动暂停
+    actionMaximum = if (action == "flclashStart" || action == "flclashStop") 1 else null,
     priorityTime = null,
     priorityActionMaximum = null,
     order = null,
@@ -124,7 +125,8 @@ private fun isEquivalentRule(
         rule.position == null &&
         rule.swipeArg == null &&
         rule.actionCdKey == null &&
-        rule.actionMaximum == null &&
+        (rule.actionMaximum == null ||
+            ((action == "flclashStart" || action == "flclashStop") && rule.actionMaximum == 1)) &&
         rule.actionMaximumKey == null &&
         rule.matchDelay == null &&
         rule.matchTime == null &&
