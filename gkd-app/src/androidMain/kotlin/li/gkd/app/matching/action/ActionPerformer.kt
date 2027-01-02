@@ -40,7 +40,7 @@ private fun a11yGestureFallback(): A11yService? =
 // + START/STOP + NEW_TASK|MULTIPLE_TASK），无障碍服务上下文后台发送，
 // 透明页处理完即 finish，不进主页面。规则侧建议 actionCd>=10000 防重复刷；
 // GKD 只有节点出现触发、没有离开事件，离开暂停不可靠，独立软件仍是主方案。
-private fun sendFlClashAction(start: Boolean): Boolean {
+private suspend fun sendFlClashAction(start: Boolean): Boolean {
     val intent =
         Intent(
             if (start) "com.follow.clash.action.START"
