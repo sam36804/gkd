@@ -1222,6 +1222,8 @@
     <string name="snapshot_generate_rule_action_click">点击</string>
     <string name="snapshot_generate_rule_action_long_click">长按</string>
     <string name="snapshot_generate_rule_action_media_next">下一首</string>
+    <string name="snapshot_generate_rule_action_flclash_start">启动FlClash</string>
+    <string name="snapshot_generate_rule_action_flclash_stop">暂停FlClash</string>
     <string name="snapshot_generate_rule_confirm">保存并启用</string>
     <string name="snapshot_generate_rule_cancel">取消</string>
     <string name="snapshot_generate_rule_unique">选择器在当前快照中唯一</string>

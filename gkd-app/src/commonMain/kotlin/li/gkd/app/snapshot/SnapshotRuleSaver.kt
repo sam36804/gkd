@@ -151,7 +151,9 @@ suspend fun saveSnapshotRule(
     if (snapshot.appId.isBlank()) {
         return SnapshotRuleSaveResult.Failed("snapshot appId is blank")
     }
-    if (action != null && action != "longClick" && action != "mediaNext") {
+    if (action != null && action != "longClick" && action != "mediaNext" &&
+        action != "flclashStart" && action != "flclashStop"
+    ) {
         return SnapshotRuleSaveResult.Failed("unsupported action: $action")
     }
     if (cooldownMs != null && cooldownMs <= 0) {
@@ -182,7 +184,10 @@ suspend fun saveSnapshotRule(
             ?: "节点"
     val activityIds =
         snapshot.activityId?.takeIf { it.isNotBlank() }?.let { listOf(it) }
-    val desiredResetMatch = if (cooldownMs == null) null else "app"
+    // FlClash 启停默认 10 秒冷却防重复刷，用户选了冷却则按用户选的
+    val effectiveCooldownMs =
+        cooldownMs ?: if (action == "flclashStart" || action == "flclashStop") 10_000L else null
+    val desiredResetMatch = if (effectiveCooldownMs == null) null else "app"
     // Saved group switches for keys that no longer exist must not be
     // inherited by a new group that happens to reuse the key.
     val configBefore =
@@ -232,7 +237,7 @@ suspend fun saveSnapshotRule(
                     val effectiveDelay = rule.actionDelay ?: eqGroup.actionDelay
                     val effectiveReset = rule.resetMatch ?: eqGroup.resetMatch
                     if (
-                        effectiveCd == cooldownMs &&
+                        effectiveCd == effectiveCooldownMs &&
                             effectiveDelay == delayMs &&
                             effectiveReset == desiredResetMatch
                     ) {
@@ -264,7 +269,7 @@ suspend fun saveSnapshotRule(
                                                                         ) {
                                                                             candidate.copy(
                                                                                 actionCd =
-                                                                                    cooldownMs,
+                                                                                    effectiveCooldownMs,
                                                                                 actionDelay =
                                                                                     delayMs,
                                                                                 resetMatch =
@@ -367,7 +372,7 @@ suspend fun saveSnapshotRule(
                                         action = action,
                                         selector = generated.selector,
                                         activityId = snapshot.activityId,
-                                        cooldownMs = cooldownMs,
+                                        cooldownMs = effectiveCooldownMs,
                                         delayMs = delayMs,
                                     ),
                                 ),

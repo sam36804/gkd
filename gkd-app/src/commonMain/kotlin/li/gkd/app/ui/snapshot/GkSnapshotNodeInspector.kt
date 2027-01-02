@@ -1013,7 +1013,10 @@ private fun GkSnapshotGenerateRuleContent(
                         },
                     )
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         FilterChip(
                             selected = selectedAction == null,
                             onClick = { selectedAction = null },
@@ -1039,6 +1042,28 @@ private fun GkSnapshotGenerateRuleContent(
                                 Text(
                                     stringResource(
                                         Res.string.snapshot_generate_rule_action_media_next
+                                    )
+                                )
+                            },
+                        )
+                        FilterChip(
+                            selected = selectedAction == "flclashStart",
+                            onClick = { selectedAction = "flclashStart" },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_action_flclash_start
+                                    )
+                                )
+                            },
+                        )
+                        FilterChip(
+                            selected = selectedAction == "flclashStop",
+                            onClick = { selectedAction = "flclashStop" },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        Res.string.snapshot_generate_rule_action_flclash_stop
                                     )
                                 )
                             },

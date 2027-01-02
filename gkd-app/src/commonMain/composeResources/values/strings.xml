@@ -1229,6 +1229,8 @@
     <string name="snapshot_generate_rule_action_click">Click</string>
     <string name="snapshot_generate_rule_action_long_click">Long click</string>
     <string name="snapshot_generate_rule_action_media_next">Next track</string>
+    <string name="snapshot_generate_rule_action_flclash_start">Start FlClash</string>
+    <string name="snapshot_generate_rule_action_flclash_stop">Stop FlClash</string>
     <string name="snapshot_generate_rule_confirm">Save and enable</string>
     <string name="snapshot_generate_rule_cancel">Cancel</string>
     <string name="snapshot_generate_rule_unique">Selector is unique in this snapshot</string>

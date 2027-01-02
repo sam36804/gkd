@@ -3,8 +3,11 @@ package li.gkd.app.matching.action
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
+import android.util.Log
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewConfiguration
@@ -32,6 +35,38 @@ import li.gkd.app.util.ScreenUtils
 
 private fun a11yGestureFallback(): A11yService? =
     if (SettingsRepository.settings.value.useA11y) A11yService.instance else null
+
+// FlClash 启停：与长按图标快捷方式同款 intent（显式 QuickActionActivity
+// + START/STOP + NEW_TASK|MULTIPLE_TASK），无障碍服务上下文后台发送，
+// 透明页处理完即 finish，不进主页面。规则侧建议 actionCd>=10000 防重复刷；
+// GKD 只有节点出现触发、没有离开事件，离开暂停不可靠，独立软件仍是主方案。
+private fun sendFlClashAction(start: Boolean): Boolean {
+    val intent =
+        Intent(
+            if (start) "com.follow.clash.action.START"
+            else "com.follow.clash.action.STOP"
+        )
+            .setComponent(
+                ComponentName("com.follow.clash", "com.follow.clash.QuickActionActivity")
+            )
+            .addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+            )
+    return try {
+        observeActionOperation(
+            if (start) "FlClashStart" else "FlClashStop"
+        ) {
+            // 优先无障碍服务上下文（后台发送不被系统拦），
+            // 特权模式无无障碍实例时退回应用上下文。
+            (A11yService.instance ?: app).startActivity(intent)
+            true
+        }
+    } catch (e: Exception) {
+        Log.w("flclashAction", "send failed start=$start", e)
+        false
+    }
+}
+
 
 sealed class ActionPerformer(val action: String) {
     suspend fun perform(
@@ -297,6 +332,24 @@ sealed class ActionPerformer(val action: String) {
         }
     }
 
+    data object FlClashStart : ActionPerformer("flclashStart") {
+        override suspend fun performAction(
+            node: AccessibilityNodeInfo,
+            locationProps: RawSubscription.LocationProps,
+            captureInputs: Boolean,
+        ): ActionResult =
+            ActionResult(action = action, result = sendFlClashAction(start = true))
+    }
+
+    data object FlClashStop : ActionPerformer("flclashStop") {
+        override suspend fun performAction(
+            node: AccessibilityNodeInfo,
+            locationProps: RawSubscription.LocationProps,
+            captureInputs: Boolean,
+        ): ActionResult =
+            ActionResult(action = action, result = sendFlClashAction(start = false))
+    }
+
     data object Swipe : ActionPerformer("swipe") {
         override suspend fun performAction(
             node: AccessibilityNodeInfo,
@@ -367,6 +420,8 @@ sealed class ActionPerformer(val action: String) {
                 Back,
                 None,
                 MediaNext,
+                FlClashStart,
+                FlClashStop,
                 Swipe,
             )
         }
